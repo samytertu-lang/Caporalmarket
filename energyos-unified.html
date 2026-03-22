@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>EnergyOS — Asset Management Énergie</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300;400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#07090f;--s1:#0d1018;--s2:#131820;--s3:#1a2030;--s4:#222840;
+  --border:rgba(255,255,255,0.06);--border2:rgba(255,255,255,0.12);--border3:rgba(255,255,255,0.18);
+  --accent:#00e5b4;--accent2:#3b82f6;--accent3:#f59e0b;--accent4:#a855f7;
+  --ok:#10b981;--warn:#f59e0b;--danger:#ef4444;
+  --elec:#3b82f6;--gaz:#f97316;--enr:#22c55e;
+  --text:#e2e8f0;--muted:#4a5568;--muted2:#718096;--muted3:#94a3b8;
+  --font:'Bricolage Grotesque',sans-serif;--mono:'JetBrains Mono',monospace;
+  --nav-h:60px;--tab-h:52px;--safe-bottom:env(safe-area-inset-bottom,0px);
+}
+
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(ellipse 80% 50% at 10% -5%,rgba(0,229,180,0.06) 0%,transparent 55%),
+    radial-gradient(ellipse 60% 40% at 90% 110%,rgba(59,130,246,0.06) 0%,transparent 55%),
+    radial-gradient(ellipse 50% 60% at 50% 50%,rgba(168,85,247,0.02) 0%,transparent 70%)}
+
+/* ─── LAYOUT ─── */
+.app{position:relative;z-index:1;display:flex;flex-direction:column;min-height:100vh}
+
+/* ─── TOP NAV ─── */
+.topnav{
+  position:sticky;top:0;z-index:200;
+  height:var(--nav-h);
+  background:rgba(7,9,15,0.92);
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:0 16px;gap:12px;
+}
+.logo{font-family:var(--font);font-size:1.1rem;font-weight:800;letter-spacing:-0.03em;display:flex;align-items:center;gap:8px;flex-shrink:0}
+.logo-pulse{width:9px;height:9px;background:var(--accent);border-radius:50%;box-shadow:0 0 10px var(--accent);animation:pulse-dot 2.5s ease infinite}
+@keyframes pulse-dot{0%,100%{box-shadow:0 0 8px var(--accent)}50%{box-shadow:0 0 20px var(--accent),0 0 6px var(--accent)}}
+.logo em{color:var(--accent);font-style:normal}
+.nav-center{flex:1;display:flex;justify-content:center}
+.company-btn{
+  background:var(--s2);border:1px solid var(--border2);border-radius:10px;
+  padding:7px 14px;font-family:var(--font);font-size:0.78rem;font-weight:500;
+  color:var(--muted3);cursor:pointer;display:flex;align-items:center;gap:8px;
+  transition:all 0.2s;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.company-btn:hover{border-color:var(--accent);color:var(--accent)}
+.nav-right{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.status-badge{
+  font-family:var(--mono);font-size:0.6rem;letter-spacing:0.08em;
+  padding:5px 10px;border-radius:20px;
+  background:rgba(0,229,180,0.08);border:1px solid rgba(0,229,180,0.2);color:var(--accent);
+  display:flex;align-items:center;gap:5px
+}
+.status-badge span{width:5px;height:5px;background:var(--accent);border-radius:50%;animation:pulse-dot 2s infinite}
+.avatar{width:34px;height:34px;background:linear-gradient(135deg,var(--accent2),var(--accent));border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:0.8rem;font-weight:800;cursor:pointer;flex-shrink:0;color:#000}
+.menu-btn{display:none;background:none;border:none;color:var(--muted3);font-size:1.4rem;cursor:pointer;padding:4px}
+
+/* ─── TAB BAR ─── */
+.tabbar{
+  position:sticky;top:var(--nav-h);z-index:190;
+  background:rgba(7,9,15,0.95);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--border);
+  display:flex;overflow-x:auto;padding:0 8px;
+  scrollbar-width:none;-ms-overflow-style:none;
+}
+.tabbar::-webkit-scrollbar{display:none}
+.tab-item{
+  display:flex;align-items:center;gap:7px;
+  padding:0 16px;height:var(--tab-h);
+  font-size:0.8rem;font-weight:600;
+  color:var(--muted2);cursor:pointer;
+  border-bottom:2px solid transparent;
+  white-space:nowrap;transition:all 0.2s;
+  flex-shrink:0;position:relative;
+}
+.tab-item:hover{color:var(--muted3)}
+.tab-item.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab-item .tab-icon{font-size:1rem}
+.tab-badge{
+  font-family:var(--mono);font-size:0.55rem;padding:2px 5px;border-radius:4px;
+  background:rgba(245,158,11,0.15);color:var(--warn);border:1px solid rgba(245,158,11,0.25);
+  margin-left:2px
+}
+
+/* ─── MAIN CONTENT ─── */
+.main{flex:1;padding:20px 16px 40px}
+.panel{display:none;animation:fadeUp 0.3s ease}
+.panel.active{display:block}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+/* ─── PAGE HEADER ─── */
+.ph{margin-bottom:20px}
+.ph-eye{font-family:var(--mono);font-size:0.6rem;letter-spacing:0.18em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+.ph-title{font-size:1.4rem;font-weight:800;letter-spacing:-0.03em;line-height:1.2}
+.ph-title span{color:var(--muted2);font-weight:400}
+.ph-sub{font-size:0.78rem;color:var(--muted2);margin-top:4px}
+
+/* ─── KPI STRIP ─── */
+.kpi-strip{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:18px}
+.kpi{background:var(--s1);border:1px solid var(--border);border-radius:12px;padding:14px 16px;position:relative;overflow:hidden;transition:border-color 0.2s,transform 0.2s}
+.kpi:hover{border-color:var(--border2);transform:translateY(-2px)}
+.kpi::after{content:'';position:absolute;top:0;left:0;right:0;height:2px;border-radius:12px 12px 0 0}
+.kpi.elec::after{background:var(--elec)}.kpi.gaz::after{background:var(--gaz)}.kpi.enr::after{background:var(--enr)}.kpi.cost::after{background:var(--warn)}.kpi.co2::after{background:var(--accent4)}
+.kpi-lbl{font-family:var(--mono);font-size:0.56rem;text-transform:uppercase;letter-spacing:0.12em;color:var(--muted);margin-bottom:8px}
+.kpi-val{font-size:1.5rem;font-weight:800;letter-spacing:-0.04em;line-height:1}
+.kpi-unit{font-size:0.65rem;font-weight:400;color:var(--muted2);margin-left:3px}
+.kpi-trend{font-family:var(--mono);font-size:0.6rem;margin-top:5px}
+.kpi-trend.dn{color:var(--ok)}.kpi-trend.up{color:var(--danger)}.kpi-trend.nu{color:var(--muted2)}
+
+/* ─── GRID LAYOUTS ─── */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.g2-1{display:grid;grid-template-columns:2fr 1fr;gap:14px}
+.g1-2{display:grid;grid-template-columns:1fr 2fr;gap:14px}
+.g3-sites{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+
+/* ─── CARD ─── */
+.card{background:var(--s1);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.card-h{padding:13px 16px 11px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card-lbl{font-family:var(--mono);font-size:0.56rem;letter-spacing:0.14em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.card-t{font-size:0.83rem;font-weight:700}
+.card-b{padding:14px 16px}
+.card-acts{display:flex;gap:7px;align-items:center;flex-shrink:0}
+
+/* ─── BUTTONS ─── */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;font-family:var(--font);font-size:0.76rem;font-weight:600;cursor:pointer;transition:all 0.2s;border:none;white-space:nowrap}
+.btn-p{background:var(--accent);color:#000}.btn-p:hover{filter:brightness(1.1);box-shadow:0 6px 20px rgba(0,229,180,0.25)}
+.btn-s{background:var(--s3);color:var(--text);border:1px solid var(--border2)}.btn-s:hover{border-color:var(--accent);color:var(--accent)}
+.btn-g{background:transparent;color:var(--muted2);border:1px solid var(--border)}.btn-g:hover{color:var(--text);border-color:var(--border2)}
+.btn-sm{padding:5px 10px;font-size:0.7rem}
+
+/* ─── TOGGLE GROUP ─── */
+.tg{display:flex;gap:2px;background:var(--s2);padding:3px;border-radius:8px;border:1px solid var(--border)}
+.tg-btn{font-family:var(--mono);font-size:0.6rem;padding:4px 9px;border-radius:5px;cursor:pointer;color:var(--muted);transition:all 0.15s;border:none;background:transparent;letter-spacing:0.05em}
+.tg-btn.a{background:var(--s1);color:var(--text);border:1px solid var(--border2)}
+
+/* ─── BADGES ─── */
+.b{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:4px;font-family:var(--mono);font-size:0.58rem;font-weight:500}
+.b-ok{background:rgba(16,185,129,0.1);color:var(--ok);border:1px solid rgba(16,185,129,0.2)}
+.b-warn{background:rgba(245,158,11,0.1);color:var(--warn);border:1px solid rgba(245,158,11,0.2)}
+.b-danger{background:rgba(239,68,68,0.1);color:var(--danger);border:1px solid rgba(239,68,68,0.2)}
+.b-info{background:rgba(59,130,246,0.1);color:var(--accent2);border:1px solid rgba(59,130,246,0.2)}
+.b-enr{background:rgba(34,197,94,0.1);color:var(--enr);border:1px solid rgba(34,197,94,0.2)}
+.b-n{background:var(--s3);color:var(--muted2);border:1px solid var(--border)}
+
+/* ─── TABLE ─── */
+.tbl{width:100%;border-collapse:collapse;font-size:0.76rem}
+.tbl th{text-align:left;padding:9px 12px;font-family:var(--mono);font-size:0.56rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--border);font-weight:400}
+.tbl td{padding:10px 12px;border-bottom:1px solid var(--border);color:var(--muted2);vertical-align:middle}
+.tbl tr:hover td{background:rgba(255,255,255,0.02);color:var(--text)}
+.tbl tr:last-child td{border-bottom:none}
+
+/* ─── PROGRESS ─── */
+.pb-wrap{height:5px;background:var(--s3);border-radius:3px;overflow:hidden}
+.pb{height:100%;border-radius:3px;transition:width 1s ease}
+.pb.ok{background:var(--ok)}.pb.warn{background:var(--warn)}.pb.danger{background:var(--danger)}.pb.accent{background:var(--accent)}
+
+/* ─── ALERTS ─── */
+.alert{display:flex;align-items:flex-start;gap:10px;padding:11px 14px;border-radius:9px;margin-bottom:8px;font-size:0.78rem;line-height:1.5}
+.alert.danger{background:rgba(239,68,68,0.06);border:1px solid rgba(239,68,68,0.18);color:var(--danger)}
+.alert.warn{background:rgba(245,158,11,0.06);border:1px solid rgba(245,158,11,0.18);color:var(--warn)}
+.alert.ok{background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.18);color:var(--ok)}
+.alert strong{font-weight:700}
+
+/* ─── SITE CARD ─── */
+.site-card{background:var(--s1);border:1px solid var(--border);border-radius:13px;padding:16px;cursor:pointer;transition:all 0.25s}
+.site-card:hover{border-color:rgba(0,229,180,0.3);transform:translateY(-3px);box-shadow:0 12px 36px rgba(0,0,0,0.35)}
+.sc-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
+.sc-name{font-size:0.88rem;font-weight:700}
+.sc-addr{font-size:0.68rem;color:var(--muted);margin-top:2px}
+.sc-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.sc-sl{font-family:var(--mono);font-size:0.56rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em}
+.sc-sv{font-size:0.85rem;font-weight:700;margin-top:2px}
+
+/* ─── UPLOAD ─── */
+.upload-z{border:2px dashed var(--border2);border-radius:12px;padding:28px;text-align:center;cursor:pointer;transition:all 0.25s;background:var(--s2)}
+.upload-z:hover,.upload-z.drag{border-color:var(--accent);background:rgba(0,229,180,0.04)}
+.upload-types{display:flex;gap:5px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+.ut{font-family:var(--mono);font-size:0.58rem;padding:2px 7px;border-radius:4px;background:var(--s3);color:var(--muted2);border:1px solid var(--border)}
+
+/* ─── FILE ITEM ─── */
+.fi{display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--s2);border:1px solid var(--border);border-radius:8px;margin-bottom:6px;transition:border-color 0.2s}
+.fi:hover{border-color:var(--border2)}
+.fi-info{flex:1;min-width:0}
+.fi-name{font-size:0.77rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fi-meta{font-family:var(--mono);font-size:0.6rem;color:var(--muted);margin-top:2px}
+
+/* ─── COMPLIANCE METER ─── */
+.cm{background:var(--s2);border-radius:9px;padding:13px;border:1px solid var(--border);margin-bottom:9px}
+.cm-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}
+.cm-name{font-size:0.78rem;font-weight:600}
+.cm-pct{font-family:var(--mono);font-size:0.88rem;font-weight:700}
+
+/* ─── BENCHMARK ─── */
+.bench{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)}
+.bench:last-child{border-bottom:none}
+.bench-lbl{width:130px;font-size:0.72rem;color:var(--muted2);flex-shrink:0}
+.bench-bw{flex:1;height:7px;background:var(--s3);border-radius:4px;position:relative;overflow:visible}
+.bench-b{height:100%;border-radius:4px;transition:width 0.8s ease}
+.bench-mk{position:absolute;top:-4px;width:2px;height:15px;background:var(--accent);border-radius:1px;z-index:2}
+.bench-v{font-family:var(--mono);font-size:0.67rem;color:var(--text);font-weight:500;width:76px;text-align:right;flex-shrink:0}
+
+/* ─── OPEX ROW ─── */
+.opex{display:flex;align-items:center;justify-content:space-between;padding:10px 13px;border-radius:8px;background:var(--s2);margin-bottom:6px;border:1px solid var(--border);gap:12px}
+.opex-n{font-size:0.78rem;font-weight:600}
+.opex-d{font-family:var(--mono);font-size:0.62rem;color:var(--muted);margin-top:2px}
+.opex-amt{font-family:var(--mono);font-size:0.85rem;font-weight:700;text-align:right;flex-shrink:0}
+.opex-pct{font-family:var(--mono);font-size:0.6rem;color:var(--muted);text-align:right;margin-top:2px}
+
+/* ─── NOTIF ─── */
+.notif{display:flex;gap:10px;padding:11px 13px;border-radius:8px;border:1px solid var(--border);background:var(--s2);margin-bottom:7px;transition:all 0.15s}
+.notif:hover{border-color:var(--border2)}
+.notif-c{flex:1;min-width:0}
+.notif-t{font-size:0.78rem;font-weight:600;margin-bottom:2px}
+.notif-d{font-size:0.72rem;color:var(--muted2);line-height:1.5}
+.notif-tm{font-family:var(--mono);font-size:0.58rem;color:var(--muted);flex-shrink:0;margin-top:2px}
+
+/* ─── FORM ─── */
+.fg{margin-bottom:13px}
+.fl{display:block;font-size:0.72rem;font-weight:600;color:var(--muted2);margin-bottom:5px}
+.fi-input{width:100%;background:var(--s2);border:1px solid var(--border2);border-radius:8px;padding:8px 11px;color:var(--text);font-family:var(--font);font-size:0.8rem;outline:none;transition:border-color 0.2s}
+.fi-input:focus{border-color:var(--accent)}.fi-input::placeholder{color:var(--muted)}
+select.fi-input{cursor:pointer}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+
+/* ─── CHART ─── */
+.ch-wrap{position:relative}
+
+/* ─── SANKEY ─── */
+#sankey-svg{width:100%;overflow:visible}
+.sk-link{fill-opacity:0.22;transition:fill-opacity 0.2s}
+.sk-link:hover{fill-opacity:0.45}
+
+/* ─── AI CHAT ─── */
+.chat-wrap{display:flex;flex-direction:column;height:480px;background:var(--s2);border-radius:12px;border:1px solid var(--border);overflow:hidden}
+.chat-msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
+.chat-msgs::-webkit-scrollbar{width:3px}.chat-msgs::-webkit-scrollbar-thumb{background:var(--s3)}
+.msg{max-width:85%;padding:10px 14px;border-radius:12px;font-size:0.79rem;line-height:1.65}
+.msg-u{background:rgba(0,229,180,0.1);border:1px solid rgba(0,229,180,0.2);color:var(--text);align-self:flex-end;border-bottom-right-radius:4px}
+.msg-a{background:var(--s1);border:1px solid var(--border);color:var(--text);align-self:flex-start;border-bottom-left-radius:4px}
+.msg-ah{display:flex;align-items:center;gap:7px;margin-bottom:7px;font-family:var(--mono);font-size:0.58rem;color:var(--accent);letter-spacing:0.1em}
+.msg-dot{width:5px;height:5px;background:var(--accent);border-radius:50%;animation:pulse-dot 2s infinite}
+.typing{display:flex;gap:3px;padding:6px 4px}
+.typing span{width:5px;height:5px;background:var(--muted);border-radius:50%;animation:bounce 1.2s infinite}
+.typing span:nth-child(2){animation-delay:0.2s}.typing span:nth-child(3){animation-delay:0.4s}
+@keyframes bounce{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-7px)}}
+.chat-sugg{display:flex;gap:7px;padding:8px 10px;overflow-x:auto;border-top:1px solid var(--border)}
+.chat-sugg::-webkit-scrollbar{display:none}
+.sugg-chip{white-space:nowrap;font-size:0.68rem;padding:5px 11px;border-radius:6px;background:var(--s3);border:1px solid var(--border);color:var(--muted2);cursor:pointer;transition:all 0.2s;flex-shrink:0}
+.sugg-chip:hover{border-color:var(--accent);color:var(--accent)}
+.chat-in{border-top:1px solid var(--border);padding:10px;display:flex;gap:8px;align-items:flex-end;background:var(--s1)}
+.chat-ta{flex:1;background:var(--s2);border:1px solid var(--border2);border-radius:8px;padding:9px 12px;color:var(--text);font-family:var(--font);font-size:0.79rem;resize:none;outline:none;min-height:38px;max-height:100px;line-height:1.5;transition:border-color 0.2s}
+.chat-ta:focus{border-color:var(--accent)}.chat-ta::placeholder{color:var(--muted)}
+.btn-send{background:var(--accent);border:none;border-radius:8px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#000;font-size:0.95rem;transition:all 0.2s;flex-shrink:0}
+.btn-send:hover{filter:brightness(1.1)}.btn-send:disabled{opacity:0.4;cursor:not-allowed}
+
+/* ─── LEGEND ─── */
+.legend{display:flex;gap:14px;flex-wrap:wrap}
+.leg{display:flex;align-items:center;gap:5px;font-size:0.68rem;color:var(--muted2)}
+.leg-dot{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+
+/* ─── MODAL ─── */
+.modal-ov{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:500;backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px}
+.modal-ov.open{display:flex}
+.modal{background:var(--s1);border:1px solid var(--border2);border-radius:16px;width:100%;max-width:520px;max-height:85vh;overflow-y:auto;animation:modalIn 0.25s ease}
+@keyframes modalIn{from{opacity:0;transform:scale(0.94)}to{opacity:1;transform:scale(1)}}
+.modal-h{padding:18px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.modal-ht{font-size:0.95rem;font-weight:700}
+.modal-x{background:none;border:none;color:var(--muted);cursor:pointer;font-size:1.1rem;padding:3px;line-height:1}
+.modal-b{padding:20px}
+.modal-f{padding:14px 20px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end}
+
+/* ─── TOAST ─── */
+.toast{position:fixed;bottom:24px;right:16px;background:var(--s1);border:1px solid rgba(0,229,180,0.3);border-radius:10px;padding:12px 16px;font-size:0.78rem;color:var(--ok);z-index:999;animation:fadeUp 0.3s ease;pointer-events:none}
+
+/* ─── MOBILE NAV BOTTOM ─── */
+.mobile-nav{
+  display:none;position:fixed;bottom:0;left:0;right:0;z-index:200;
+  background:rgba(7,9,15,0.97);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-top:1px solid var(--border);
+  padding:8px 0 calc(8px + var(--safe-bottom));
+  display:none;grid-template-columns:repeat(6,1fr);
+}
+.mn-item{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px;cursor:pointer;transition:all 0.2s}
+.mn-icon{font-size:1.2rem}
+.mn-lbl{font-size:0.55rem;font-family:var(--mono);color:var(--muted);letter-spacing:0.04em;white-space:nowrap}
+.mn-item.active .mn-icon{filter:drop-shadow(0 0 6px var(--accent))}
+.mn-item.active .mn-lbl{color:var(--accent)}
+
+/* ─── SCROLLBAR ─── */
+::-webkit-scrollbar{width:4px;height:4px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--s3);border-radius:2px}
+
+/* ─── SEPARATOR ─── */
+.sep{height:1px;background:var(--border);margin:14px 0}
+
+/* ═══════════════════════════════════
+   RESPONSIVE
+═══════════════════════════════════ */
+@media(max-width:1100px){
+  .kpi-strip{grid-template-columns:repeat(3,1fr)}
+  .g4{grid-template-columns:repeat(2,1fr)}
+  .g3-sites{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:768px){
+  :root{--nav-h:54px;--tab-h:46px}
+  .main{padding:14px 12px 80px}
+  .kpi-strip{grid-template-columns:repeat(2,1fr)}
+  .g2,.g2-1,.g1-2,.g3,.g4,.g3-sites{grid-template-columns:1fr}
+  .status-badge{display:none}
+  .nav-center{display:none}
+  .tabbar{display:none}
+  .mobile-nav{display:grid}
+  .logo{font-size:1rem}
+  .menu-btn{display:block}
+  .ph-title{font-size:1.2rem}
+  .card-h{flex-wrap:wrap;gap:8px}
+  .tbl{font-size:0.7rem}
+  .tbl th,.tbl td{padding:8px 8px}
+  .bench-lbl{width:100px;font-size:0.66rem}
+  .chat-wrap{height:420px}
+  .fgrid{grid-template-columns:1fr}
+}
+@media(max-width:400px){
+  .kpi-strip{grid-template-columns:1fr 1fr}
+  .kpi-val{font-size:1.2rem}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ─── TOP NAV ─── -->
+<header class="topnav">
+  <div class="logo"><div class="logo-pulse"></div>Energy<em>OS</em></div>
+  <div class="nav-center">
+    <button class="company-btn" onclick="openM('m-company')">🏢 <span id="cur-co">Foncière Centrale SA</span> ▾</button>
+  </div>
+  <div class="nav-right">
+    <div class="status-badge"><span></span>IA Active</div>
+    <div class="avatar">S</div>
+    <button class="menu-btn" onclick="openM('m-menu')">☰</button>
+  </div>
+</header>
+
+<!-- ─── TAB BAR (desktop) ─── -->
+<nav class="tabbar" id="tabbar">
+  <div class="tab-item active" onclick="goTab(0)" data-tab="0"><span class="tab-icon">⊞</span>Dashboard</div>
+  <div class="tab-item" onclick="goTab(1)" data-tab="1"><span class="tab-icon">🏗</span>Portefeuille</div>
+  <div class="tab-item" onclick="goTab(2)" data-tab="2"><span class="tab-icon">📁</span>Documents<span class="tab-badge">3</span></div>
+  <div class="tab-item" onclick="goTab(3)" data-tab="3"><span class="tab-icon">📊</span>Analyse SME</div>
+  <div class="tab-item" onclick="goTab(4)" data-tab="4"><span class="tab-icon">⚖</span>Conformité</div>
+  <div class="tab-item" onclick="goTab(5)" data-tab="5"><span class="tab-icon">🗺</span>SDIE</div>
+  <div class="tab-item" onclick="goTab(6)" data-tab="6"><span class="tab-icon">✦</span>IA Conseiller</div>
+</nav>
+
+<!-- ─── MAIN ─── -->
+<main class="main" id="main">
+
+<!-- ══════════ 0 · DASHBOARD ══════════ -->
+<div id="p0" class="panel active">
+  <div class="ph">
+    <div class="ph-eye">Vue globale</div>
+    <div class="ph-title">Tableau de bord <span>— Foncière Centrale SA</span></div>
+    <div class="ph-sub">12 sites · Données consolidées 2024 · Mis à jour à l'instant</div>
+  </div>
+
+  <div class="kpi-strip">
+    <div class="kpi elec"><div class="kpi-lbl">⚡ Électricité</div><div class="kpi-val">1 842<span class="kpi-unit">MWh</span></div><div class="kpi-trend dn">▼ −8.4% vs 2023</div></div>
+    <div class="kpi gaz"><div class="kpi-lbl">🔥 Gaz</div><div class="kpi-val">724<span class="kpi-unit">MWh</span></div><div class="kpi-trend dn">▼ −14.2% vs 2023</div></div>
+    <div class="kpi enr"><div class="kpi-lbl">☀ ENR/PV</div><div class="kpi-val">281<span class="kpi-unit">MWh</span></div><div class="kpi-trend nu" style="color:var(--ok)">▲ +22% autoconso.</div></div>
+    <div class="kpi cost"><div class="kpi-lbl">💶 Coût total</div><div class="kpi-val" style="color:var(--warn)">312k<span class="kpi-unit">€/an</span></div><div class="kpi-trend dn">▼ −6.1% vs 2023</div></div>
+    <div class="kpi co2"><div class="kpi-lbl">🌿 CO₂</div><div class="kpi-val" style="color:var(--accent4)">142<span class="kpi-unit">kgCO₂/m²</span></div><div class="kpi-trend dn">▼ −11% vs réf.</div></div>
+  </div>
+
+  <div class="alert danger">🚨 <div><strong>Entrepôt Lyon-Sud</strong> — OPERAT non déclaré · Pénalité imminente jusqu'à 7 500€/an · <span style="text-decoration:underline;cursor:pointer" onclick="goTab(4)">Voir conformité →</span></div></div>
+  <div class="alert warn">⚠ <div><strong>Centre Bercy</strong> — Dérive +22% consommation · Audit CVC recommandé · Économie potentielle 62k€/an</div></div>
+  <div class="alert ok">✓ <div><strong>Parc Défense A3</strong> — Objectif Décret Tertiaire 2024 atteint : −42% validé OPERAT</div></div>
+
+  <div class="g2" style="margin-top:16px">
+    <div class="card">
+      <div class="card-h"><div><div class="card-lbl">Conformité réglementaire</div><div class="card-t">Statut multi-décrets</div></div><span class="b b-warn">⚠ 3 alertes</span></div>
+      <div class="card-b">
+        <div class="cm"><div class="cm-head"><div class="cm-name">Décret Tertiaire — OPERAT</div><div class="cm-pct" style="color:var(--warn)">67%</div></div><div class="pb-wrap"><div class="pb warn" style="width:67%"></div></div><div style="font-size:0.66rem;color:var(--muted);margin-top:5px">7/12 sites déclarés · Objectif 2025 : 100%</div></div>
+        <div class="cm"><div class="cm-head"><div class="cm-name">Décret BACS</div><div class="cm-pct" style="color:var(--ok)">83%</div></div><div class="pb-wrap"><div class="pb ok" style="width:83%"></div></div><div style="font-size:0.66rem;color:var(--muted);margin-top:5px">GTB niveau B sur 10 sites</div></div>
+        <div class="cm"><div class="cm-head"><div class="cm-name">DPE moyen portefeuille</div><div class="cm-pct" style="color:var(--accent2)">C</div></div><div class="pb-wrap"><div class="pb accent" style="width:55%"></div></div><div style="font-size:0.66rem;color:var(--muted);margin-top:5px">Objectif B d'ici 2028 · 4 sites en classe D</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><div><div class="card-lbl">Actions prioritaires</div><div class="card-t">Alertes temps réel</div></div><button class="btn btn-g btn-sm" onclick="goTab(6)">✦ IA</button></div>
+      <div class="card-b">
+        <div class="notif"><div style="font-size:1rem">🔴</div><div class="notif-c"><div class="notif-t">Entrepôt Lyon-Sud — OPERAT manquant</div><div class="notif-d">Échéance dépassée. Risque pénalité 7 500€/an.</div></div><div class="notif-tm">J+12</div></div>
+        <div class="notif"><div style="font-size:1rem">🟡</div><div class="notif-c"><div class="notif-t">Centre Bercy — Conso +22% vs N-1</div><div class="notif-d">Dérive CVC identifiée. Audit recommandé.</div></div><div class="notif-tm">J-3</div></div>
+        <div class="notif"><div style="font-size:1rem">🟡</div><div class="notif-c"><div class="notif-t">Tour Montparnasse — BACS non conforme</div><div class="notif-d">GTB niveau B requise avant le 31/03/2025.</div></div><div class="notif-tm">J-62</div></div>
+        <div class="notif"><div style="font-size:1rem">🟢</div><div class="notif-c"><div class="notif-t">Parc Défense A3 — Objectif atteint ✓</div><div class="notif-d">Réduction −42% validée OPERAT 2024.</div></div><div class="notif-tm">J-7</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <div class="card-h"><div><div class="card-lbl">Synthèse portefeuille</div><div class="card-t">Vue multi-sites consolidée</div></div><div class="card-acts"><button class="btn btn-s btn-sm" onclick="goTab(2)">📁 Importer</button><button class="btn btn-p btn-sm" onclick="goTab(6)">✦ Analyse IA</button></div></div>
+    <div style="overflow-x:auto">
+      <table class="tbl">
+        <thead><tr><th>Site</th><th>Typ.</th><th>Surface</th><th>Conso</th><th>vs Réf.</th><th>OPERAT</th><th>BACS</th><th>DPE</th><th>IA</th></tr></thead>
+        <tbody>
+          <tr><td style="font-weight:700;color:var(--text)">Tour Montparnasse</td><td>Bureaux</td><td>4 200 m²</td><td>420 MWh</td><td><span class="kpi-trend dn">▼ −12%</span></td><td><span class="b b-ok">✓</span></td><td><span class="b b-danger">✗</span></td><td><span class="b b-ok">B</span></td><td><button class="btn btn-g btn-sm" onclick="askAI('Tour Montparnasse')">→</button></td></tr>
+          <tr><td style="font-weight:700;color:var(--text)">Parc Défense A3</td><td>Bureaux</td><td>8 900 m²</td><td>710 MWh</td><td><span class="kpi-trend dn">▼ −42%</span></td><td><span class="b b-ok">✓</span></td><td><span class="b b-ok">✓</span></td><td><span class="b b-ok">A</span></td><td><button class="btn btn-g btn-sm" onclick="askAI('Parc Défense A3')">→</button></td></tr>
+          <tr><td style="font-weight:700;color:var(--text)">Centre Bercy</td><td>Commerce</td><td>3 100 m²</td><td>580 MWh</td><td><span class="kpi-trend up">▲ +22%</span></td><td><span class="b b-warn">~</span></td><td><span class="b b-ok">✓</span></td><td><span class="b b-warn">C</span></td><td><button class="btn btn-g btn-sm" onclick="askAI('Centre Bercy')">→</button></td></tr>
+          <tr><td style="font-weight:700;color:var(--text)">Hôtel Opéra</td><td>Hôtel</td><td>2 800 m²</td><td>410 MWh</td><td><span class="kpi-trend dn">▼ −5%</span></td><td><span class="b b-ok">✓</span></td><td><span class="b b-ok">✓</span></td><td><span class="b b-warn">C</span></td><td><button class="btn btn-g btn-sm" onclick="askAI('Hôtel Opéra')">→</button></td></tr>
+          <tr><td style="font-weight:700;color:var(--text)">Entrepôt Lyon-Sud</td><td>Logistique</td><td>12 000 m²</td><td>727 MWh</td><td><span class="kpi-trend up">▲ +4%</span></td><td><span class="b b-danger">✗</span></td><td><span class="b b-warn">~</span></td><td><span class="b b-danger">D</span></td><td><button class="btn btn-g btn-sm" onclick="askAI('Entrepôt Lyon-Sud')">→</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 1 · PORTEFEUILLE ══════════ -->
+<div id="p1" class="panel">
+  <div class="ph"><div class="ph-eye">Portefeuille immobilier</div><div class="ph-title">Sites & Actifs</div><div class="ph-sub">12 sites · 3 typologies · 2 régions</div></div>
+  <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+    <button class="btn btn-p" onclick="openM('m-site')">+ Ajouter un site</button>
+    <button class="btn btn-s">Filtrer ▾</button>
+    <button class="btn btn-g">⬇ Exporter</button>
+  </div>
+  <div class="g3-sites">
+    <div class="site-card" onclick="goTab(6);askAI('Tour Montparnasse')"><div class="sc-head"><div><div class="sc-name">🏢 Tour Montparnasse</div><div class="sc-addr">75015 Paris · Bureaux</div></div><span class="b b-ok">B</span></div><div class="pb-wrap"><div class="pb warn" style="width:72%"></div></div><div style="font-size:0.66rem;color:var(--muted);margin:5px 0 10px">Objectif tertiaire : 72% atteint</div><div class="sc-stats"><div><div class="sc-sl">Surface</div><div class="sc-sv" style="color:var(--accent2)">4 200 m²</div></div><div><div class="sc-sl">Conso</div><div class="sc-sv" style="color:var(--warn)">420 MWh</div></div><div><div class="sc-sl">BACS</div><div class="sc-sv" style="color:var(--danger)">Non-conf.</div></div><div><div class="sc-sl">OPERAT</div><div class="sc-sv" style="color:var(--ok)">Déclaré</div></div></div></div>
+    <div class="site-card" onclick="goTab(6);askAI('Parc Défense A3')"><div class="sc-head"><div><div class="sc-name">🏢 Parc Défense A3</div><div class="sc-addr">92800 Puteaux · Bureaux</div></div><span class="b b-ok">A</span></div><div class="pb-wrap"><div class="pb ok" style="width:100%"></div></div><div style="font-size:0.66rem;color:var(--ok);margin:5px 0 10px">✓ Objectif tertiaire 2024 atteint</div><div class="sc-stats"><div><div class="sc-sl">Surface</div><div class="sc-sv" style="color:var(--accent2)">8 900 m²</div></div><div><div class="sc-sl">Conso</div><div class="sc-sv" style="color:var(--ok)">710 MWh</div></div><div><div class="sc-sl">BACS</div><div class="sc-sv" style="color:var(--ok)">Conforme</div></div><div><div class="sc-sl">OPERAT</div><div class="sc-sv" style="color:var(--ok)">Déclaré</div></div></div></div>
+    <div class="site-card" onclick="goTab(6);askAI('Centre Bercy')"><div class="sc-head"><div><div class="sc-name">🏪 Centre Bercy</div><div class="sc-addr">75012 Paris · Commerce</div></div><span class="b b-warn">C</span></div><div class="pb-wrap"><div class="pb danger" style="width:38%"></div></div><div style="font-size:0.66rem;color:var(--danger);margin:5px 0 10px">⚠ Dérive +22% · Intervention requise</div><div class="sc-stats"><div><div class="sc-sl">Surface</div><div class="sc-sv" style="color:var(--accent2)">3 100 m²</div></div><div><div class="sc-sl">Conso</div><div class="sc-sv" style="color:var(--danger)">580 MWh</div></div><div><div class="sc-sl">BACS</div><div class="sc-sv" style="color:var(--ok)">Conforme</div></div><div><div class="sc-sl">OPERAT</div><div class="sc-sv" style="color:var(--warn)">Partiel</div></div></div></div>
+    <div class="site-card" onclick="goTab(6);askAI('Hôtel Opéra')"><div class="sc-head"><div><div class="sc-name">🏨 Hôtel Opéra</div><div class="sc-addr">75009 Paris · Hôtellerie</div></div><span class="b b-warn">C</span></div><div class="pb-wrap"><div class="pb warn" style="width:55%"></div></div><div style="font-size:0.66rem;color:var(--muted);margin:5px 0 10px">Objectif 2025 : 55% atteint</div><div class="sc-stats"><div><div class="sc-sl">Surface</div><div class="sc-sv" style="color:var(--accent2)">2 800 m²</div></div><div><div class="sc-sl">Conso</div><div class="sc-sv" style="color:var(--warn)">410 MWh</div></div><div><div class="sc-sl">BACS</div><div class="sc-sv" style="color:var(--ok)">Conforme</div></div><div><div class="sc-sl">OPERAT</div><div class="sc-sv" style="color:var(--ok)">Déclaré</div></div></div></div>
+    <div class="site-card" onclick="goTab(6);askAI('Entrepôt Lyon-Sud')"><div class="sc-head"><div><div class="sc-name">🏭 Entrepôt Lyon-Sud</div><div class="sc-addr">69007 Lyon · Logistique</div></div><span class="b b-danger">D</span></div><div class="pb-wrap"><div class="pb danger" style="width:15%"></div></div><div style="font-size:0.66rem;color:var(--danger);margin:5px 0 10px">🔴 OPERAT manquant · Pénalités imminentes</div><div class="sc-stats"><div><div class="sc-sl">Surface</div><div class="sc-sv" style="color:var(--accent2)">12 000 m²</div></div><div><div class="sc-sl">Conso</div><div class="sc-sv" style="color:var(--danger)">727 MWh</div></div><div><div class="sc-sl">BACS</div><div class="sc-sv" style="color:var(--warn)">Partiel</div></div><div><div class="sc-sl">OPERAT</div><div class="sc-sv" style="color:var(--danger)">Non déclaré</div></div></div></div>
+    <div class="site-card" style="border-style:dashed;display:flex;align-items:center;justify-content:center;min-height:180px" onclick="openM('m-site')"><div style="text-align:center;color:var(--muted)"><div style="font-size:2.5rem">+</div><div style="font-size:0.8rem;font-weight:600;margin-top:6px">Ajouter un site</div></div></div>
+  </div>
+</div>
+
+<!-- ══════════ 2 · DOCUMENTS ══════════ -->
+<div id="p2" class="panel">
+  <div class="ph"><div class="ph-eye">Gestion documentaire</div><div class="ph-title">Import & Analyse</div><div class="ph-sub">Factures, contrats, audits — analysés automatiquement par l'IA</div></div>
+  <div style="display:flex;gap:6px;background:var(--s2);padding:4px;border-radius:10px;border:1px solid var(--border);margin-bottom:18px;overflow-x:auto">
+    <button class="tg-btn a" id="dt0" onclick="switchDocTab(0)">📤 Import</button>
+    <button class="tg-btn" id="dt1" onclick="switchDocTab(1)">📁 Bibliothèque</button>
+    <button class="tg-btn" id="dt2" onclick="switchDocTab(2)">✏️ Saisie manuelle</button>
+  </div>
+  <div id="doc0">
+    <div class="upload-z" onclick="triggerUp()" id="upZ">
+      <div style="font-size:2.2rem;margin-bottom:10px">📂</div>
+      <div style="font-size:0.88rem;font-weight:700;margin-bottom:5px">Déposer vos documents ici</div>
+      <div style="font-size:0.75rem;color:var(--muted)">ou cliquez · L'IA extrait et indexe automatiquement</div>
+      <div class="upload-types"><span class="ut">PDF</span><span class="ut">XLSX</span><span class="ut">CSV</span><span class="ut">DOC</span><span class="ut">XML OPERAT</span></div>
+    </div>
+    <input type="file" id="upInput" style="display:none" multiple onchange="handleFiles(this.files)">
+    <div class="fgrid" style="margin-top:16px">
+      <div class="fg"><label class="fl">Site associé</label><select class="fi-input"><option>Tour Montparnasse</option><option>Parc Défense A3</option><option>Centre Bercy</option><option>Entrepôt Lyon-Sud</option></select></div>
+      <div class="fg"><label class="fl">Type de document</label><select class="fi-input"><option>Facture énergie</option><option>Contrat fournisseur</option><option>Audit énergétique</option><option>DPE</option><option>Rapport OPERAT</option><option>SDIE</option><option>Rapport BACS</option></select></div>
+    </div>
+    <div id="up-files"></div>
+  </div>
+  <div id="doc1" style="display:none">
+    <div class="fi"><div style="font-size:1.2rem">📄</div><div class="fi-info"><div class="fi-name">Facture_EDF_TourMontparnasse_Nov2024.pdf</div><div class="fi-meta">Tour Montparnasse · Facture · Nov 2024 · 2.3 MB</div></div><span class="b b-ok">✓</span></div>
+    <div class="fi"><div style="font-size:1.2rem">📊</div><div class="fi-info"><div class="fi-name">Export_OPERAT_2024_Q3.xlsx</div><div class="fi-meta">Parc Défense A3 · OPERAT · T3 2024 · 1.1 MB</div></div><span class="b b-ok">✓</span></div>
+    <div class="fi"><div style="font-size:1.2rem">📋</div><div class="fi-info"><div class="fi-name">Audit_Energetique_Bercy_2024.pdf</div><div class="fi-meta">Centre Bercy · Audit · 2024 · 8.7 MB</div></div><span class="b b-warn">⚡</span></div>
+    <div class="fi"><div style="font-size:1.2rem">📄</div><div class="fi-info"><div class="fi-name">Contrat_Gaz_Lyon_2023-2025.pdf</div><div class="fi-meta">Entrepôt Lyon-Sud · Contrat · 2023 · 0.8 MB</div></div><span class="b b-danger">✗</span></div>
+  </div>
+  <div id="doc2" style="display:none">
+    <div class="card"><div class="card-b">
+      <div class="fgrid">
+        <div class="fg"><label class="fl">Site</label><select class="fi-input"><option>Tour Montparnasse</option><option>Centre Bercy</option></select></div>
+        <div class="fg"><label class="fl">Type de valeur</label><select class="fi-input"><option>Consommation élec (kWh)</option><option>Consommation gaz (kWh)</option><option>Surface (m²)</option><option>EUI (kWh/m²/an)</option></select></div>
+        <div class="fg"><label class="fl">Valeur</label><input type="number" class="fi-input" placeholder="Ex: 42500"></div>
+        <div class="fg"><label class="fl">Période</label><input type="month" class="fi-input" value="2024-11"></div>
+      </div>
+      <div class="fg"><label class="fl">Commentaire</label><input type="text" class="fi-input" placeholder="Ex: Relevé compteur suite intervention"></div>
+      <button class="btn btn-p" onclick="saveManual()">💾 Enregistrer et analyser avec l'IA</button>
+    </div></div>
+  </div>
+</div>
+
+<!-- ══════════ 3 · ANALYSE SME ══════════ -->
+<div id="p3" class="panel">
+  <div class="ph"><div class="ph-eye">Analyse énergétique SME</div><div class="ph-title">Restitution complète</div><div class="ph-sub">Sankey · Courbe de charge · Consommations · Point économique</div></div>
+
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px">
+    <div style="display:flex;gap:6px;flex-wrap:wrap" id="sme-sites">
+      <button class="tg-btn a" onclick="setSite(this,'all')">Multi-sites</button>
+      <button class="tg-btn" onclick="setSite(this,'montparnasse')">Montparnasse</button>
+      <button class="tg-btn" onclick="setSite(this,'bercy')">Bercy</button>
+      <button class="tg-btn" onclick="setSite(this,'lyon')">Lyon</button>
+    </div>
+    <div class="tg" id="yr-tg">
+      <button class="tg-btn" onclick="setYr(this,'2022')">2022</button>
+      <button class="tg-btn" onclick="setYr(this,'2023')">2023</button>
+      <button class="tg-btn a" onclick="setYr(this,'2024')">2024</button>
+    </div>
+  </div>
+
+  <!-- ALERTS -->
+  <div class="alert danger" style="margin-bottom:8px">🚨 <strong>Entrepôt Lyon-Sud</strong> — Pic déc. +38% vs moyenne. Anomalie chauffage industriel.</div>
+  <div class="alert warn" style="margin-bottom:16px">⚠ <strong>Centre Bercy</strong> — Facteur charge WE 67%. Équipements non-interruptibles. Éco. potentielle ~18k€/an.</div>
+
+  <!-- KPIs -->
+  <div class="kpi-strip" style="margin-bottom:18px">
+    <div class="kpi elec"><div class="kpi-lbl">⚡ Électricité</div><div class="kpi-val">1 842<span class="kpi-unit">MWh</span></div><div class="kpi-trend dn">▼ −8.4%</div></div>
+    <div class="kpi gaz"><div class="kpi-lbl">🔥 Gaz</div><div class="kpi-val">724<span class="kpi-unit">MWh</span></div><div class="kpi-trend dn">▼ −14.2%</div></div>
+    <div class="kpi enr"><div class="kpi-lbl">☀ ENR</div><div class="kpi-val">281<span class="kpi-unit">MWh</span></div><div class="kpi-trend nu" style="color:var(--ok)">▲ +22%</div></div>
+    <div class="kpi cost"><div class="kpi-lbl">💶 Coût</div><div class="kpi-val" style="color:var(--warn)">312k<span class="kpi-unit">€</span></div><div class="kpi-trend dn">▼ −6.1%</div></div>
+    <div class="kpi co2"><div class="kpi-lbl">🌿 CO₂</div><div class="kpi-val" style="color:var(--accent4)">142<span class="kpi-unit">kg/m²</span></div><div class="kpi-trend dn">▼ −11%</div></div>
+  </div>
+
+  <!-- SANKEY + CHARGE -->
+  <div class="g2" style="margin-bottom:14px">
+    <div class="card">
+      <div class="card-h">
+        <div><div class="card-lbl">Diagramme de flux</div><div class="card-t">Sankey — Répartition usages</div></div>
+        <div class="tg"><button class="tg-btn a" onclick="drawSankey('elec',this)">Élec</button><button class="tg-btn" onclick="drawSankey('gaz',this)">Gaz</button><button class="tg-btn" onclick="drawSankey('global',this)">Global</button></div>
+      </div>
+      <div class="card-b">
+        <svg id="sankey-svg" height="240"></svg>
+        <div class="legend" style="margin-top:10px">
+          <div class="leg"><div class="leg-dot" style="background:var(--elec)"></div>Électricité</div>
+          <div class="leg"><div class="leg-dot" style="background:var(--gaz)"></div>Gaz</div>
+          <div class="leg"><div class="leg-dot" style="background:var(--enr)"></div>ENR</div>
+          <div class="leg"><div class="leg-dot" style="background:var(--muted)"></div>Pertes</div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h">
+        <div><div class="card-lbl">Courbe de charge</div><div class="card-t">Puissance — pas 30 min</div></div>
+        <div class="tg" id="ch-tg"><button class="tg-btn a" onclick="switchCharge(this,'jour')">Jour</button><button class="tg-btn" onclick="switchCharge(this,'sem')">Semaine</button><button class="tg-btn" onclick="switchCharge(this,'mois')">Mois</button></div>
+      </div>
+      <div class="card-b">
+        <div class="ch-wrap" style="height:200px"><canvas id="chargeC"></canvas></div>
+        <div style="display:flex;gap:12px;margin-top:10px;flex-wrap:wrap">
+          <div style="font-size:0.68rem;color:var(--muted2)">Pmax : <strong style="color:var(--danger)">487 kW</strong></div>
+          <div style="font-size:0.68rem;color:var(--muted2)">Pmoy : <strong style="color:var(--text)">198 kW</strong></div>
+          <div style="font-size:0.68rem;color:var(--muted2)">Facteur charge : <strong style="color:var(--warn)">41%</strong></div>
+          <div style="font-size:0.68rem;color:var(--muted2)">Écrêtage : <strong style="color:var(--ok)">−22k€</strong></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONSO MENSUELLES -->
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-h">
+      <div><div class="card-lbl">Historique multi-énergies</div><div class="card-t">Consommations mensuelles · Élec · Gaz · ENR · Objectif</div></div>
+      <div class="legend" style="display:none" id="conso-leg">
+        <div class="leg"><div class="leg-dot" style="background:var(--elec)"></div>Élec</div>
+        <div class="leg"><div class="leg-dot" style="background:var(--gaz)"></div>Gaz</div>
+        <div class="leg"><div class="leg-dot" style="background:var(--enr)"></div>ENR</div>
+      </div>
+    </div>
+    <div class="card-b"><div class="ch-wrap" style="height:240px"><canvas id="consoC"></canvas></div></div>
+  </div>
+
+  <!-- USAGES + INTENSITE -->
+  <div class="g2" style="margin-bottom:14px">
+    <div class="card">
+      <div class="card-h"><div><div class="card-lbl">Postes de consommation</div><div class="card-t">Répartition par usage — MWh/an</div></div></div>
+      <div class="card-b"><div class="ch-wrap" style="height:220px"><canvas id="usageC"></canvas></div></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><div><div class="card-lbl">Intensité énergétique</div><div class="card-t">kWh/m²/an vs benchmark</div></div></div>
+      <div class="card-b">
+        <div class="bench"><div class="bench-lbl">Tour Montparnasse</div><div class="bench-bw"><div class="bench-b" style="width:72%;background:var(--warn)"></div><div class="bench-mk" style="left:55%"></div></div><div class="bench-v">100 kWh/m²</div></div>
+        <div class="bench"><div class="bench-lbl">Parc Défense A3</div><div class="bench-bw"><div class="bench-b" style="width:55%;background:var(--ok)"></div><div class="bench-mk" style="left:55%"></div></div><div class="bench-v">80 kWh/m²</div></div>
+        <div class="bench"><div class="bench-lbl">Centre Bercy</div><div class="bench-bw"><div class="bench-b" style="width:95%;background:var(--danger)"></div><div class="bench-mk" style="left:65%"></div></div><div class="bench-v">187 kWh/m²</div></div>
+        <div class="bench"><div class="bench-lbl">Entrepôt Lyon</div><div class="bench-bw"><div class="bench-b" style="width:43%;background:var(--ok)"></div><div class="bench-mk" style="left:50%"></div></div><div class="bench-v">61 kWh/m²</div></div>
+        <div class="bench"><div class="bench-lbl">Hôtel Opéra</div><div class="bench-bw"><div class="bench-b" style="width:82%;background:var(--warn)"></div><div class="bench-mk" style="left:70%"></div></div><div class="bench-v">146 kWh/m²</div></div>
+        <div style="font-size:0.64rem;color:var(--muted);margin-top:12px;display:flex;align-items:center;gap:7px"><div style="width:2px;height:11px;background:var(--accent);border-radius:1px"></div>Repère : médiane parc tertiaire français</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- POINT ÉCONOMIQUE -->
+  <div class="g2" style="margin-bottom:14px">
+    <div class="card">
+      <div class="card-h"><div><div class="card-lbl">Décomposition facture</div><div class="card-t">Structure des coûts 2024 — 312k€</div></div></div>
+      <div class="card-b">
+        <div class="ch-wrap" style="height:180px"><canvas id="donutC"></canvas></div>
+        <div class="sep"></div>
+        <div style="overflow-x:auto">
+          <table class="tbl">
+            <thead><tr><th>Poste</th><th>Montant</th><th>€/m²</th><th>Évol.</th></tr></thead>
+            <tbody>
+              <tr><td><span style="color:var(--elec)">●</span> Énergie élec.</td><td style="font-family:var(--mono);color:var(--text)">148 400 €</td><td style="font-family:var(--mono)">4.80</td><td><span class="b b-ok">▼ −6%</span></td></tr>
+              <tr><td><span style="color:var(--gaz)">●</span> Énergie gaz</td><td style="font-family:var(--mono);color:var(--text)">62 400 €</td><td style="font-family:var(--mono)">2.02</td><td><span class="b b-ok">▼ −18%</span></td></tr>
+              <tr><td><span style="color:#8b5cf6">●</span> TURPE</td><td style="font-family:var(--mono);color:var(--text)">46 800 €</td><td style="font-family:var(--mono)">1.51</td><td><span class="b b-warn">▲ +3%</span></td></tr>
+              <tr><td><span style="color:#ec4899">●</span> Taxes</td><td style="font-family:var(--mono);color:var(--text)">37 440 €</td><td style="font-family:var(--mono)">1.21</td><td><span class="b b-warn">▲ +5%</span></td></tr>
+              <tr style="background:rgba(0,229,180,0.04)"><td><strong>Total</strong></td><td style="font-family:var(--mono);color:var(--accent);font-weight:700">312 000 €</td><td style="font-family:var(--mono);font-weight:700">10.10</td><td><span class="b b-ok">▼ −6.1%</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><div><div class="card-lbl">Coût €/m²/an par site</div><div class="card-t">Réel vs benchmark marché</div></div></div>
+      <div class="card-b">
+        <div class="ch-wrap" style="height:160px"><canvas id="costC"></canvas></div>
+        <div class="sep"></div>
+        <div style="font-family:var(--mono);font-size:0.58rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--muted);margin-bottom:10px">Potentiel d'économies identifié</div>
+        <div class="opex"><div><div class="opex-n">🔧 CVC Centre Bercy</div><div class="opex-d">Audit + régulation · dérive +22%</div></div><div><div class="opex-amt" style="color:var(--ok)">62 000 €/an</div><div class="opex-pct">ROI 6 mois</div></div></div>
+        <div class="opex"><div><div class="opex-n">💡 LED+GTB Montparnasse</div><div class="opex-d">Éclairage intelligent + CVC</div></div><div><div class="opex-amt" style="color:var(--ok)">28 000 €/an</div><div class="opex-pct">ROI 3.2 ans</div></div></div>
+        <div class="opex"><div><div class="opex-n">⚡ Écrêtage Lyon</div><div class="opex-d">Effacement J-PM · puissance souscrite</div></div><div><div class="opex-amt" style="color:var(--ok)">22 000 €/an</div><div class="opex-pct">ROI 1.8 ans</div></div></div>
+        <div class="opex" style="background:rgba(0,229,180,0.06);border-color:rgba(0,229,180,0.2)"><div><div class="opex-n" style="color:var(--accent)">✦ Total identifié</div><div class="opex-d">Sans travaux lourds</div></div><div><div class="opex-amt" style="color:var(--accent)">112 000 €/an</div><div class="opex-pct" style="color:var(--accent)">36% budget</div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TRAJECTOIRE -->
+  <div class="card">
+    <div class="card-h"><div><div class="card-lbl">Trajectoire réglementaire</div><div class="card-t">Progression Décret Tertiaire 2020–2030 · Scénarios</div></div><button class="btn btn-p btn-sm" onclick="goTab(6);askAI('Analyse trajectoire Décret Tertiaire et propose un scénario accéléré')">✦ IA</button></div>
+    <div class="card-b"><div class="ch-wrap" style="height:220px"><canvas id="trajC"></canvas></div>
+      <div class="g3" style="margin-top:14px">
+        <div style="background:var(--s2);border-radius:8px;padding:10px;text-align:center;border:1px solid var(--border)"><div style="font-family:var(--mono);font-size:0.56rem;color:var(--muted);margin-bottom:4px">OBJ. 2025</div><div style="font-size:1rem;font-weight:800;color:var(--warn)">−40%</div><div style="font-family:var(--mono);font-size:0.6rem;color:var(--muted2)">Atteint : −21%</div></div>
+        <div style="background:var(--s2);border-radius:8px;padding:10px;text-align:center;border:1px solid var(--border)"><div style="font-family:var(--mono);font-size:0.56rem;color:var(--muted);margin-bottom:4px">OBJ. 2030</div><div style="font-size:1rem;font-weight:800;color:var(--accent2)">−50%</div><div style="font-family:var(--mono);font-size:0.6rem;color:var(--muted2)">En projection</div></div>
+        <div style="background:var(--s2);border-radius:8px;padding:10px;text-align:center;border:1px solid var(--border)"><div style="font-family:var(--mono);font-size:0.56rem;color:var(--muted);margin-bottom:4px">OBJ. 2050</div><div style="font-size:1rem;font-weight:800;color:var(--muted2)">−60%</div><div style="font-family:var(--mono);font-size:0.6rem;color:var(--muted2)">Long terme</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 4 · CONFORMITÉ ══════════ -->
+<div id="p4" class="panel">
+  <div class="ph"><div class="ph-eye">Conformité réglementaire</div><div class="ph-title">Décret Tertiaire · BACS · RE2020</div><div class="ph-sub">Suivi temps réel des obligations légales</div></div>
+  <div class="g2">
+    <div class="card">
+      <div class="card-h"><div class="card-t">⚖ Décret Tertiaire — OPERAT</div><span class="b b-warn">67% conformes</span></div>
+      <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site</th><th>Déclaration</th><th>Réduction</th><th>Objectif 25</th></tr></thead><tbody>
+        <tr><td>Tour Montparnasse</td><td><span class="b b-ok">Déclaré</span></td><td>−12%</td><td><span class="b b-warn">40% req.</span></td></tr>
+        <tr><td>Parc Défense A3</td><td><span class="b b-ok">Déclaré</span></td><td>−42%</td><td><span class="b b-ok">✓ Atteint</span></td></tr>
+        <tr><td>Centre Bercy</td><td><span class="b b-warn">Partiel</span></td><td>+22%</td><td><span class="b b-danger">⚠ Dérive</span></td></tr>
+        <tr><td>Entrepôt Lyon-Sud</td><td><span class="b b-danger">Non déclaré</span></td><td>—</td><td><span class="b b-danger">Pénalité</span></td></tr>
+      </tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><div class="card-t">🤖 Décret BACS</div><span class="b b-ok">83% conformes</span></div>
+      <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site</th><th>GTB</th><th>Niveau</th><th>Échéance</th></tr></thead><tbody>
+        <tr><td>Tour Montparnasse</td><td><span class="b b-danger">Non-conf.</span></td><td>—</td><td style="color:var(--danger)">31/03/25</td></tr>
+        <tr><td>Parc Défense A3</td><td><span class="b b-ok">Installée</span></td><td>B</td><td style="color:var(--ok)">✓</td></tr>
+        <tr><td>Centre Bercy</td><td><span class="b b-ok">Installée</span></td><td>B</td><td style="color:var(--ok)">✓</td></tr>
+        <tr><td>Entrepôt Lyon-Sud</td><td><span class="b b-warn">Partiel</span></td><td>C</td><td style="color:var(--warn)">30/06/25</td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="card-h"><div class="card-t">✦ Recommandations IA — Actions prioritaires</div><button class="btn btn-p btn-sm" onclick="goTab(6)">Approfondir</button></div>
+    <div class="card-b">
+      <div class="notif" style="border-left:3px solid var(--danger)"><div>🚨</div><div class="notif-c"><div class="notif-t">URGENT — Entrepôt Lyon-Sud : Déclarer OPERAT immédiatement</div><div class="notif-d">Pénalité jusqu'à 7 500€/an. Données requises : surface, consommations 2020 et 2024.</div></div></div>
+      <div class="notif" style="border-left:3px solid var(--warn)"><div>⚡</div><div class="notif-c"><div class="notif-t">Tour Montparnasse — GTB niveau B avant 31/03/2025</div><div class="notif-d">Devis estimé 45k€ · CEE 12k€ · ROI 6 ans · Éco. 18k€/an</div></div></div>
+      <div class="notif" style="border-left:3px solid var(--warn)"><div>🔍</div><div class="notif-c"><div class="notif-t">Centre Bercy — Audit CVC recommandé suite dérive +22%</div><div class="notif-d">Coût audit ~2k€ · Économies potentielles 60-90k€/an</div></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 5 · SDIE ══════════ -->
+<div id="p5" class="panel">
+  <div class="ph"><div class="ph-eye">Schéma Directeur Immobilier Énergétique</div><div class="ph-title">SDIE — Plan Pluriannuel</div><div class="ph-sub">Vision stratégique 2025–2035 générée et affinée par l'IA</div></div>
+  <div class="kpi-strip" style="grid-template-columns:repeat(4,1fr)">
+    <div class="kpi cost"><div class="kpi-lbl">Budget PPI total</div><div class="kpi-val accent">2.4M<span class="kpi-unit">€</span></div><div class="kpi-trend nu">sur 10 ans</div></div>
+    <div class="kpi enr"><div class="kpi-lbl">Économies cumulées</div><div class="kpi-val" style="color:var(--ok)">1.84M<span class="kpi-unit">€</span></div><div class="kpi-trend nu">actualisées</div></div>
+    <div class="kpi elec"><div class="kpi-lbl">ROI global</div><div class="kpi-val">7.8<span class="kpi-unit">ans</span></div><div class="kpi-trend nu">retour invest.</div></div>
+    <div class="kpi co2"><div class="kpi-lbl">Réduction CO₂</div><div class="kpi-val" style="color:var(--ok)">−62<span class="kpi-unit">%</span></div><div class="kpi-trend nu">horizon 2035</div></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><div><div class="card-lbl">Plan pluriannuel d'investissement</div><div class="card-t">PPI 2025–2030 — Actions prioritaires</div></div><div class="card-acts"><button class="btn btn-s btn-sm">⬇ XLSX</button><button class="btn btn-p btn-sm" onclick="goTab(6);askAI('SDIE complet portefeuille avec ROI et subventions disponibles')">✦ IA</button></div></div>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Site</th><th>Action</th><th>Priorité</th><th>Budget</th><th>Éco/an</th><th>ROI</th><th>Subventions</th><th>Statut</th></tr></thead><tbody>
+      <tr><td style="font-weight:700;color:var(--text)">Tour Montparnasse</td><td>GTB niv.B + opti CVC</td><td><span class="b b-danger">P1</span></td><td>45k€</td><td>18k€</td><td>2.5 ans</td><td><span class="b b-info">CEE 12k€</span></td><td><span class="b b-warn">En cours</span></td></tr>
+      <tr><td style="font-weight:700;color:var(--text)">Centre Bercy</td><td>Audit + régul. + LED</td><td><span class="b b-danger">P1</span></td><td>28k€</td><td>62k€</td><td>0.5 ans</td><td><span class="b b-info">CEE 8k€</span></td><td><span class="b b-n">Planifié</span></td></tr>
+      <tr><td style="font-weight:700;color:var(--text)">Entrepôt Lyon-Sud</td><td>Isolation toiture + PV</td><td><span class="b b-warn">P2</span></td><td>380k€</td><td>48k€</td><td>7.9 ans</td><td><span class="b b-info">DETR+CEE 95k€</span></td><td><span class="b b-n">À initier</span></td></tr>
+      <tr><td style="font-weight:700;color:var(--text)">Hôtel Opéra</td><td>PAC + récupération</td><td><span class="b b-warn">P2</span></td><td>190k€</td><td>32k€</td><td>5.9 ans</td><td><span class="b b-info">CEE 42k€</span></td><td><span class="b b-n">Étude</span></td></tr>
+    </tbody></table></div>
+  </div>
+</div>
+
+<!-- ══════════ 6 · IA ══════════ -->
+<div id="p6" class="panel">
+  <div class="ph"><div class="ph-eye">Intelligence artificielle</div><div class="ph-title">✦ Conseiller IA Énergie</div><div class="ph-sub">Analyse temps réel · Mémoire multi-sessions · Spécialisé asset management</div></div>
+  <div class="g2">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="card">
+        <div class="card-h"><div class="card-t">Contexte actif</div></div>
+        <div class="card-b" style="font-size:0.76rem;color:var(--muted2);line-height:1.9">
+          <div>🏢 <strong style="color:var(--text)">Foncière Centrale SA</strong> — 12 sites</div>
+          <div>📊 Données 2022–2024 consolidées</div>
+          <div>📁 15 documents analysés</div>
+          <div>⚖ Décret Tertiaire · BACS · RE2020</div>
+          <div style="margin-top:10px;padding:10px 12px;background:rgba(0,229,180,0.07);border-radius:8px;border:1px solid rgba(0,229,180,0.18);color:var(--accent);font-size:0.72rem">✦ L'IA mémorise toutes vos données et s'affine à chaque échange</div>
+          <div style="margin-top:8px">
+            <label class="fl" style="margin-bottom:6px">Clé API Groq (optionnel)</label>
+            <div style="display:flex;gap:7px"><input type="password" class="fi-input" placeholder="gsk_xxx…" id="apiK" style="flex:1"><button class="btn btn-s btn-sm" onclick="saveKey()">OK</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><div class="card-t">Questions rapides</div></div>
+        <div class="card-b" style="display:flex;flex-direction:column;gap:6px">
+          <button class="btn btn-g" style="justify-content:flex-start;font-size:0.74rem;text-align:left" onclick="askAI('Quels sites sont prioritaires pour le Décret Tertiaire ?')">⚖ Priorités Décret Tertiaire ?</button>
+          <button class="btn btn-g" style="justify-content:flex-start;font-size:0.74rem;text-align:left" onclick="askAI('Quel est le potentiel d\'économies total sur mon portefeuille ?')">💰 Potentiel d'économies total ?</button>
+          <button class="btn btn-g" style="justify-content:flex-start;font-size:0.74rem;text-align:left" onclick="askAI('Génère un SDIE complet pour l\'Entrepôt Lyon-Sud avec ROI et subventions')">🗺 SDIE Entrepôt Lyon-Sud ?</button>
+          <button class="btn btn-g" style="justify-content:flex-start;font-size:0.74rem;text-align:left" onclick="askAI('Quelles subventions CEE DETR DSIL suis-je éligible sur mon portefeuille ?')">🎯 Subventions disponibles ?</button>
+          <button class="btn btn-g" style="justify-content:flex-start;font-size:0.74rem;text-align:left" onclick="askAI('Analyse la dérive du Centre Bercy et propose un plan d\'action chiffré')">🔍 Dérive Centre Bercy ?</button>
+          <button class="btn btn-g" style="justify-content:flex-start;font-size:0.74rem;text-align:left" onclick="askAI('Rapport BACS complet pour tout le portefeuille avec recommandations')">🤖 Rapport BACS complet ?</button>
+        </div>
+      </div>
+    </div>
+    <div class="chat-wrap">
+      <div class="chat-msgs" id="chatMsgs">
+        <div class="msg msg-a"><div class="msg-ah"><div class="msg-dot"></div>ENERGYOS IA</div>Bonjour ! Je suis votre conseiller IA spécialisé en gestion d'actifs énergétiques. J'ai accès à vos 12 sites, historiques de consommation 2022–2024, conformité réglementaire et documents importés.<br><br>Posez-moi n'importe quelle question sur votre portefeuille énergie.</div>
+      </div>
+      <div class="chat-sugg">
+        <div class="sugg-chip" onclick="askAI(this.textContent)">Analyse globale</div>
+        <div class="sugg-chip" onclick="askAI(this.textContent)">Décret Tertiaire</div>
+        <div class="sugg-chip" onclick="askAI(this.textContent)">Subventions</div>
+        <div class="sugg-chip" onclick="askAI(this.textContent)">SDIE 2025-2030</div>
+        <div class="sugg-chip" onclick="askAI(this.textContent)">Optimiser contrats</div>
+      </div>
+      <div class="chat-in">
+        <textarea class="chat-ta" id="chatIn" placeholder="Question sur votre portefeuille énergie…" rows="1" onkeydown="chatKey(event)" oninput="autoH(this)"></textarea>
+        <button class="btn-send" id="sendBtn" onclick="sendMsg()">➤</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+</main><!-- /main -->
+
+<!-- ─── MOBILE BOTTOM NAV ─── -->
+<nav class="mobile-nav" id="mobileNav">
+  <div class="mn-item active" onclick="goTab(0)"><div class="mn-icon">⊞</div><div class="mn-lbl">Dashboard</div></div>
+  <div class="mn-item" onclick="goTab(1)"><div class="mn-icon">🏗</div><div class="mn-lbl">Sites</div></div>
+  <div class="mn-item" onclick="goTab(2)"><div class="mn-icon">📁</div><div class="mn-lbl">Docs</div></div>
+  <div class="mn-item" onclick="goTab(3)"><div class="mn-icon">📊</div><div class="mn-lbl">SME</div></div>
+  <div class="mn-item" onclick="goTab(4)"><div class="mn-icon">⚖</div><div class="mn-lbl">Conformité</div></div>
+  <div class="mn-item" onclick="goTab(6)"><div class="mn-icon">✦</div><div class="mn-lbl">IA</div></div>
+</nav>
+
+</div><!-- /app -->
+
+<!-- MODALS -->
+<div class="modal-ov" id="m-company">
+  <div class="modal">
+    <div class="modal-h"><div class="modal-ht">🏢 Changer de compagnie</div><button class="modal-x" onclick="closeM('m-company')">✕</button></div>
+    <div class="modal-b">
+      <div class="fi" style="cursor:pointer" onclick="switchCo('Foncière Centrale SA')"><div>🏢</div><div class="fi-info"><div class="fi-name">Foncière Centrale SA</div><div class="fi-meta">8 sites · 2 847 MWh/an</div></div><span class="b b-ok">Active</span></div>
+      <div class="fi" style="cursor:pointer" onclick="switchCo('Groupe Patrimoine SCI')"><div>🏗</div><div class="fi-info"><div class="fi-name">Groupe Patrimoine SCI</div><div class="fi-meta">4 sites · 1 240 MWh/an</div></div><span class="b b-n">Secondaire</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-ov" id="m-site">
+  <div class="modal">
+    <div class="modal-h"><div class="modal-ht">+ Nouveau site</div><button class="modal-x" onclick="closeM('m-site')">✕</button></div>
+    <div class="modal-b">
+      <div class="fgrid">
+        <div class="fg"><label class="fl">Nom du site</label><input type="text" class="fi-input" placeholder="Ex: Tour La Défense B"></div>
+        <div class="fg"><label class="fl">Typologie</label><select class="fi-input"><option>Bureaux</option><option>Commerce</option><option>Logistique</option><option>Hôtellerie</option><option>Enseignement</option><option>Santé</option></select></div>
+        <div class="fg"><label class="fl">Surface (m²)</label><input type="number" class="fi-input" placeholder="Ex: 3500"></div>
+        <div class="fg"><label class="fl">Année construction</label><input type="number" class="fi-input" placeholder="Ex: 1995"></div>
+        <div class="fg"><label class="fl">Adresse</label><input type="text" class="fi-input" placeholder="Ville, CP"></div>
+        <div class="fg"><label class="fl">Compagnie</label><select class="fi-input"><option>Foncière Centrale SA</option><option>Groupe Patrimoine SCI</option></select></div>
+      </div>
+    </div>
+    <div class="modal-f"><button class="btn btn-g" onclick="closeM('m-site')">Annuler</button><button class="btn btn-p" onclick="addSite()">Créer le site</button></div>
+  </div>
+</div>
+
+<script>
+// ─── STORAGE ───
+const DB={get:k=>{try{return JSON.parse(localStorage.getItem('eos_'+k))}catch{return null}},set:(k,v)=>localStorage.setItem('eos_'+k,JSON.stringify(v))};
+
+// ─── NAVIGATION ───
+let curTab=0;
+function goTab(n){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-item').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.mn-item').forEach(m=>m.classList.remove('active'));
+  document.getElementById('p'+n)?.classList.add('active');
+  document.querySelector(`.tab-item[data-tab="${n}"]`)?.classList.add('active');
+  const mnItems=document.querySelectorAll('.mn-item');
+  const mnMap={0:0,1:1,2:2,3:3,4:4,6:5};
+  if(mnMap[n]!==undefined) mnItems[mnMap[n]]?.classList.add('active');
+  curTab=n;
+  window.scrollTo({top:0,behavior:'smooth'});
+  if(n===3){setTimeout(()=>{initCharts();drawSankey('elec')},100)}
+}
+
+// ─── MODALS ───
+function openM(id){document.getElementById(id)?.classList.add('open')}
+function closeM(id){document.getElementById(id)?.classList.remove('open')}
+document.querySelectorAll('.modal-ov').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('open')}));
+function switchCo(n){document.getElementById('cur-co').textContent=n;closeM('m-company')}
+function addSite(){closeM('m-site');toast('✓ Site ajouté avec succès')}
+
+// ─── TOAST ───
+function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),3000)}
+
+// ─── DOC TABS ───
+function switchDocTab(n){
+  ['doc0','doc1','doc2'].forEach((id,i)=>document.getElementById(id).style.display=i===n?'block':'none');
+  ['dt0','dt1','dt2'].forEach((id,i)=>{const b=document.getElementById(id);if(b){b.classList.toggle('a',i===n)}});
+}
+
+// ─── UPLOAD ───
+function triggerUp(){document.getElementById('upInput').click()}
+function handleFiles(files){
+  const wrap=document.getElementById('up-files');
+  Array.from(files).forEach(f=>{
+    const d=document.createElement('div');d.className='fi';
+    const ext=f.name.split('.').pop().toUpperCase();
+    d.innerHTML=`<div style="font-size:1.1rem">${ext==='PDF'?'📄':ext==='XLSX'?'📊':'📋'}</div><div class="fi-info"><div class="fi-name">${f.name}</div><div class="fi-meta">${(f.size/1024).toFixed(0)} KB</div></div><span class="b b-warn">⚡</span>`;
+    wrap.prepend(d);
+    setTimeout(()=>{const b=d.querySelector('.b');if(b){b.className='b b-ok';b.textContent='✓'}},2500);
+  });
+}
+const upZ=document.getElementById('upZ');
+if(upZ){upZ.addEventListener('dragover',e=>{e.preventDefault();upZ.classList.add('drag')});upZ.addEventListener('dragleave',()=>upZ.classList.remove('drag'));upZ.addEventListener('drop',e=>{e.preventDefault();upZ.classList.remove('drag');handleFiles(e.dataTransfer.files)})}
+
+function saveManual(){const btn=event.target;btn.textContent='✓ Enregistré !';btn.style.background='var(--ok)';setTimeout(()=>{btn.textContent='💾 Enregistrer et analyser avec l\'IA';btn.style.background=''},2200)}
+function setSite(btn,s){document.querySelectorAll('#sme-sites .tg-btn').forEach(b=>b.classList.remove('a'));btn.classList.add('a')}
+function setYr(btn,y){document.querySelectorAll('#yr-tg .tg-btn').forEach(b=>b.classList.remove('a'));btn.classList.add('a')}
+function saveKey(){const k=document.getElementById('apiK').value;if(k)DB.set('apikey',k);toast('✓ Clé sauvegardée')}
+
+// ═══════════════════════════════════════
+// CHARTS
+// ═══════════════════════════════════════
+Chart.defaults.color='#64748b';Chart.defaults.borderColor='rgba(255,255,255,0.05)';Chart.defaults.font.family="'JetBrains Mono',monospace";Chart.defaults.font.size=10;
+const MO=['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'];
+let chartsInit=false;
+let chargeChartRef=null;
+
+function initCharts(){
+  if(chartsInit)return;chartsInit=true;
+
+  // COURBE DE CHARGE
+  const lbl30=[]; for(let h=0;h<24;h++)for(let m=0;m<60;m+=30)lbl30.push(`${String(h).padStart(2,'0')}:${m===0?'00':'30'}`);
+  const cdJour=[82,78,74,71,69,68,67,66,68,72,118,195,287,312,345,380,398,412,410,395,380,365,350,342,330,318,305,295,340,387,420,460,487,470,455,440,425,410,395,380,365,350,338,325,310,295,280,268];
+  const cc=document.getElementById('chargeC')?.getContext('2d');
+  if(cc){chargeChartRef=new Chart(cc,{type:'line',data:{labels:lbl30,datasets:[
+    {label:'Puissance (kW)',data:cdJour,borderColor:'#3b82f6',backgroundColor:ctx=>{const g=ctx.chart.ctx.createLinearGradient(0,0,0,180);g.addColorStop(0,'rgba(59,130,246,0.22)');g.addColorStop(1,'rgba(59,130,246,0)');return g},borderWidth:1.8,fill:true,tension:0.4,pointRadius:0},
+    {label:'Souscrite',data:new Array(48).fill(450),borderColor:'rgba(239,68,68,0.6)',borderWidth:1.2,borderDash:[5,3],pointRadius:0,fill:false},
+    {label:'Cible',data:new Array(48).fill(380),borderColor:'rgba(16,185,129,0.5)',borderWidth:1,borderDash:[3,3],pointRadius:0,fill:false}
+  ]},options:{responsive:true,maintainAspectRatio:false,animation:{duration:600},plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:8,padding:10}},tooltip:{mode:'index',intersect:false}},scales:{x:{grid:{color:'rgba(255,255,255,0.03)'},ticks:{maxTicksLimit:10,maxRotation:0}},y:{grid:{color:'rgba(255,255,255,0.03)'},ticks:{callback:v=>v+'kW'},min:0,max:550}}}})}
+
+  // CONSOMMATIONS
+  const ec=document.getElementById('consoC')?.getContext('2d');
+  if(ec)new Chart(ec,{data:{labels:MO,datasets:[
+    {type:'bar',label:'Élec (MWh)',data:[182,168,155,148,142,135,162,174,178,185,195,218],backgroundColor:'rgba(59,130,246,0.72)',borderColor:'#3b82f6',borderWidth:1,borderRadius:3,stack:'s'},
+    {type:'bar',label:'Gaz (MWh)',data:[98,87,72,42,28,18,12,14,32,54,78,89],backgroundColor:'rgba(249,115,22,0.72)',borderColor:'#f97316',borderWidth:1,borderRadius:3,stack:'s'},
+    {type:'bar',label:'ENR (MWh)',data:[12,15,22,31,38,42,44,40,28,18,12,9],backgroundColor:'rgba(34,197,94,0.72)',borderColor:'#22c55e',borderWidth:1,borderRadius:3,stack:'s'},
+    {type:'line',label:'Objectif',data:new Array(12).fill(148),borderColor:'rgba(0,229,180,0.7)',borderWidth:1.5,borderDash:[7,4],pointRadius:0,fill:false}
+  ]},options:{responsive:true,maintainAspectRatio:false,animation:{duration:800},plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:8,padding:10}},tooltip:{mode:'index',intersect:false}},scales:{x:{grid:{color:'rgba(255,255,255,0.03)'},stacked:true},y:{grid:{color:'rgba(255,255,255,0.03)'},stacked:true,ticks:{callback:v=>v+' MWh'}}}}})
+
+  // USAGES
+  const uc=document.getElementById('usageC')?.getContext('2d');
+  if(uc)new Chart(uc,{type:'bar',data:{labels:['CVC Chaud','CVC Froid','Éclairage','Bureautique','ECS','Ascenseurs','Process','Veille'],datasets:[
+    {label:'Élec',data:[420,380,310,240,80,60,180,72],backgroundColor:'rgba(59,130,246,0.7)',borderRadius:3},
+    {label:'Gaz',data:[520,0,0,0,140,0,60,4],backgroundColor:'rgba(249,115,22,0.7)',borderRadius:3}
+  ]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,animation:{duration:700},plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:8,padding:10}},tooltip:{mode:'index',intersect:false}},scales:{x:{stacked:true,grid:{color:'rgba(255,255,255,0.03)'},ticks:{callback:v=>v+' MWh'}},y:{stacked:true,grid:{display:false},ticks:{font:{size:9}}}}}})
+
+  // DONUT
+  const dc=document.getElementById('donutC')?.getContext('2d');
+  if(dc)new Chart(dc,{type:'doughnut',data:{labels:['Énergie élec.','Énergie gaz','TURPE','Taxes','Abonnements'],datasets:[{data:[148400,62400,46800,37440,16960],backgroundColor:['#3b82f6','#f97316','#8b5cf6','#ec4899','#64748b'],borderWidth:0,hoverOffset:6}]},options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:8,padding:10}},tooltip:{callbacks:{label:ctx=>` ${ctx.label}: ${ctx.raw.toLocaleString('fr')} €`}}}}})
+
+  // COST BAR
+  const costc=document.getElementById('costC')?.getContext('2d');
+  if(costc)new Chart(costc,{type:'bar',data:{labels:['Montparnasse','Défense A3','Bercy','Lyon','Opéra'],datasets:[
+    {label:'Réel (€/m²)',data:[12.2,8.9,22.4,6.8,16.1],backgroundColor:['rgba(245,158,11,0.7)','rgba(16,185,129,0.7)','rgba(239,68,68,0.7)','rgba(16,185,129,0.7)','rgba(245,158,11,0.7)'],borderRadius:5},
+    {label:'Benchmark',data:[10,10,12,8,14],backgroundColor:'rgba(100,116,139,0.3)',borderRadius:5}
+  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:8,padding:10}},tooltip:{mode:'index',intersect:false}},scales:{x:{grid:{display:false},ticks:{font:{size:9}}},y:{grid:{color:'rgba(255,255,255,0.03)'},ticks:{callback:v=>v+'€'}}}}})
+
+  // TRAJECTOIRE
+  const trajc=document.getElementById('trajC')?.getContext('2d');
+  if(trajc)new Chart(trajc,{type:'line',data:{labels:['2020','2021','2022','2023','2024','2025','2026','2027','2028','2029','2030'],datasets:[
+    {label:'Réelle',data:[2847,2710,2580,2490,2340,null,null,null,null,null,null],borderColor:'#3b82f6',borderWidth:2,fill:false,tension:0.3,pointRadius:3,pointBackgroundColor:'#3b82f6'},
+    {label:'Projection tendancielle',data:[null,null,null,null,2340,2240,2100,1980,1900,1820,1720],borderColor:'rgba(59,130,246,0.4)',borderWidth:1.5,borderDash:[5,4],fill:false,tension:0.3,pointRadius:2},
+    {label:'Objectif Décret Tertiaire',data:[2847,2700,2550,2400,2200,1708,1650,1590,1530,1480,1424],borderColor:'rgba(0,229,180,0.7)',borderWidth:1.5,borderDash:[8,4],fill:false,tension:0.2,pointRadius:0},
+    {label:'Scénario plan d\'action',data:[null,null,null,null,2340,2100,1900,1720,1580,1480,1380],borderColor:'#10b981',borderWidth:2,fill:false,tension:0.3,pointRadius:2}
+  ]},options:{responsive:true,maintainAspectRatio:false,animation:{duration:900},plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:8,padding:10}},tooltip:{mode:'index',intersect:false,callbacks:{label:ctx=>` ${ctx.dataset.label}: ${ctx.raw?ctx.raw.toLocaleString('fr')+' MWh':'—'}`}}},scales:{x:{grid:{color:'rgba(255,255,255,0.03)'}},y:{grid:{color:'rgba(255,255,255,0.03)'},ticks:{callback:v=>v+' MWh'},min:1000,max:3200}}}})
+}
+
+// SWITCH CHARGE
+const chargeDS={
+  jour:{lbl:()=>{const l=[];for(let h=0;h<24;h++)for(let m=0;m<60;m+=30)l.push(`${String(h).padStart(2,'0')}:${m===0?'00':'30'}`);return l},data:[82,78,74,71,69,68,67,66,68,72,118,195,287,312,345,380,398,412,410,395,380,365,350,342,330,318,305,295,340,387,420,460,487,470,455,440,425,410,395,380,365,350,338,325,310,295,280,268],lbl2:450,lbl3:380},
+  sem:{lbl:()=>['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'],data:[2240,2180,2310,2190,2080,820,410],lbl2:null,lbl3:null},
+  mois:{lbl:()=>MO,data:[5820,5240,4980,4510,4380,4120,3980,4050,4510,4880,5240,5960],lbl2:null,lbl3:null}
+};
+function switchCharge(btn,mode){
+  document.querySelectorAll('#ch-tg .tg-btn').forEach(b=>b.classList.remove('a'));btn.classList.add('a');
+  if(!chargeChartRef)return;
+  const d=chargeDS[mode];
+  chargeChartRef.data.labels=d.lbl();
+  chargeChartRef.data.datasets[0].data=d.data;
+  chargeChartRef.data.datasets[1].data=d.lbl2?new Array(d.lbl().length).fill(d.lbl2):[];
+  chargeChartRef.data.datasets[2].data=d.lbl3?new Array(d.lbl().length).fill(d.lbl3):[];
+  chargeChartRef.update();
+}
+
+// ─── SANKEY ───
+let skMode='elec';
+function drawSankey(mode,btn){
+  if(btn){btn.closest('.tg').querySelectorAll('.tg-btn').forEach(b=>b.classList.remove('a'));btn.classList.add('a')}
+  skMode=mode;
+  const svg=d3.select('#sankey-svg');svg.selectAll('*').remove();
+  const el=document.getElementById('sankey-svg');if(!el)return;
+  const W=el.getBoundingClientRect().width||480;const H=240;
+  svg.attr('viewBox',`0 0 ${W} ${H}`);
+
+  const cfgs={
+    elec:{nodes:[{id:'réseau',lb:'Réseau Élec',x:0,c:'#3b82f6'},{id:'enr',lb:'ENR/PV',x:0,c:'#22c55e'},{id:'cvc',lb:'CVC Froid',x:1,c:'#3b82f6'},{id:'ecl',lb:'Éclairage',x:1,c:'#f59e0b'},{id:'bur',lb:'Bureautique',x:1,c:'#8b5cf6'},{id:'per',lb:'Pertes',x:1,c:'#64748b'}],
+      links:[{s:'réseau',t:'cvc',v:380},{s:'réseau',t:'ecl',v:310},{s:'réseau',t:'bur',v:240},{s:'réseau',t:'per',v:72},{s:'enr',t:'cvc',v:150},{s:'enr',t:'ecl',v:80},{s:'enr',t:'per',v:51}]},
+    gaz:{nodes:[{id:'gaz',lb:'Gaz réseau',x:0,c:'#f97316'},{id:'ch',lb:'Chauffage',x:1,c:'#f97316'},{id:'ecs',lb:'ECS',x:1,c:'#3b82f6'},{id:'proc',lb:'Process',x:1,c:'#8b5cf6'},{id:'per',lb:'Pertes',x:1,c:'#64748b'}],
+      links:[{s:'gaz',t:'ch',v:520},{s:'gaz',t:'ecs',v:140},{s:'gaz',t:'proc',v:60},{s:'gaz',t:'per',v:4}]},
+    global:{nodes:[{id:'el',lb:'Élec',x:0,c:'#3b82f6'},{id:'ga',lb:'Gaz',x:0,c:'#f97316'},{id:'en',lb:'ENR',x:0,c:'#22c55e'},{id:'cv',lb:'CVC',x:1,c:'#f97316'},{id:'lu',lb:'Lumière',x:1,c:'#f59e0b'},{id:'ot',lb:'Autres',x:1,c:'#8b5cf6'},{id:'ut',lb:'Utile',x:2,c:'#10b981'},{id:'pe',lb:'Pertes',x:2,c:'#64748b'}],
+      links:[{s:'el',t:'cv',v:800},{s:'el',t:'lu',v:390},{s:'el',t:'ot',v:380},{s:'el',t:'pe',v:72},{s:'ga',t:'cv',v:520},{s:'ga',t:'ot',v:200},{s:'ga',t:'pe',v:4},{s:'en',t:'lu',v:80},{s:'en',t:'cv',v:150},{s:'en',t:'pe',v:51},{s:'cv',t:'ut',v:1200},{s:'cv',t:'pe',v:270},{s:'lu',t:'ut',v:400},{s:'lu',t:'pe',v:70},{s:'ot',t:'ut',v:460},{s:'ot',t:'pe',v:120}]}
+  };
+
+  const cfg=cfgs[mode];
+  const nm={};cfg.nodes.forEach(n=>nm[n.id]=n);
+  cfg.nodes.forEach(n=>{n.total=cfg.links.filter(l=>l.s===n.id||l.t===n.id).reduce((a,l)=>a+l.v,0)/2;n.total=Math.max(n.total,20)});
+  const cols=[...new Set(cfg.nodes.map(n=>n.x))].sort();const nC=cols.length;
+  const maxT=Math.max(...cfg.nodes.map(n=>n.total));const nodeH=H-50;const pad=10;const nW=20;
+  cfg.nodes.forEach(n=>{n.h=Math.max(14,(n.total/maxT)*nodeH*0.85)});
+  const cn={};cfg.nodes.forEach(n=>{if(!cn[n.x])cn[n.x]=[];cn[n.x].push(n)});
+  Object.keys(cn).forEach(c=>{const ns=cn[c];const tot=ns.reduce((a,n)=>a+n.h,0)+pad*(ns.length-1);let y=(H-tot)/2;ns.forEach(n=>{n.y=y;y+=n.h+pad})});
+  const xPos=ci=>ci===0?40:ci===nC-1?W-40-nW:W/2-nW/2;
+  cfg.nodes.forEach(n=>{n.px=xPos(cols.indexOf(n.x))});
+  const so={};const to={};cfg.nodes.forEach(n=>{so[n.id]=0;to[n.id]=0});
+
+  cfg.links.forEach(l=>{
+    const s=nm[l.s],t=nm[l.t];if(!s||!t)return;
+    const scale=s.h/(s.total||1);const lh=Math.max(2,l.v*scale*0.85);
+    const sy=s.y+so[l.s]+lh/2,ty=t.y+to[l.t]+lh/2;
+    so[l.s]+=lh+1;to[l.t]+=lh+1;
+    const sx=s.px+nW,tx=t.px,mx=(sx+tx)/2;
+    svg.append('path').attr('class','sk-link').attr('d',`M${sx},${sy-lh/2} C${mx},${sy-lh/2} ${mx},${ty-lh/2} ${tx},${ty-lh/2} L${tx},${ty+lh/2} C${mx},${ty+lh/2} ${mx},${sy+lh/2} ${sx},${sy+lh/2} Z`).attr('fill',s.c).attr('stroke',s.c).attr('stroke-width',0).append('title').text(`${l.s}→${l.t}: ${l.v} MWh`);
+  });
+
+  cfg.nodes.forEach(n=>{
+    const ci=cols.indexOf(n.x);const g=svg.append('g');
+    g.append('rect').attr('x',n.px).attr('y',n.y).attr('width',nW).attr('height',n.h).attr('fill',n.c).attr('rx',3).attr('opacity',0.9);
+    g.append('text').attr('x',ci===0?n.px-6:n.px+nW+6).attr('y',n.y+n.h/2).attr('dominant-baseline','middle').attr('text-anchor',ci===0?'end':'start').attr('font-size',10).attr('fill','#94a3b8').text(n.lb);
+  });
+}
+
+window.addEventListener('resize',()=>{clearTimeout(window._skT);window._skT=setTimeout(()=>drawSankey(skMode),200)});
+
+// ══════════════════════════════
+// AI CHAT
+// ══════════════════════════════
+const SYS=`Tu es EnergyOS IA, conseiller expert en gestion d'actifs énergétiques immobiliers.
+Tu maîtrises : Décret Tertiaire (ELAN/OPERAT -40/50/60%), Décret BACS (GTB niv.B 2025/2027), RE2020, loi Énergie-Climat 2019, DPE tertiaires, SDIE, subventions CEE/DETR/DSIL.
+Portefeuille actif — Foncière Centrale SA (12 sites) :
+- Tour Montparnasse (Paris 15e, Bureaux, 4200m², 420MWh, DPE B, BACS non-conforme, OPERAT déclaré, -12%)
+- Parc Défense A3 (Puteaux, Bureaux, 8900m², 710MWh, DPE A, BACS ok, OPERAT -42% ✓)
+- Centre Bercy (Paris 12e, Commerce, 3100m², 580MWh, DPE C, BACS ok, dérive +22%)
+- Hôtel Opéra (Paris 9e, Hôtellerie, 2800m², 410MWh, DPE C, BACS ok)
+- Entrepôt Lyon-Sud (Lyon 7e, Logistique, 12000m², 727MWh, DPE D, BACS partiel, OPERAT NON DÉCLARÉ)
+Réponds toujours en français, de façon professionnelle, avec des chiffres précis, ROI, délais, subventions disponibles. Format structuré avec sections quand pertinent.`;
+
+let hist=DB.get('hist')||[];let loading=false;
+
+async function sendMsg(){const inp=document.getElementById('chatIn');const m=inp.value.trim();if(!m||loading)return;inp.value='';inp.style.height='auto';await askAI(m)}
+
+async function askAI(q){
+  goTab(6);if(loading)return;loading=true;
+  const apiKey=document.getElementById('apiK')?.value||DB.get('apikey');
+  const msgs=document.getElementById('chatMsgs');
+  const btn=document.getElementById('sendBtn');if(btn)btn.disabled=true;
+  const um=document.createElement('div');um.className='msg msg-u';um.textContent=q;msgs.appendChild(um);
+  const tm=document.createElement('div');tm.className='msg msg-a';tm.innerHTML='<div class="typing"><span></span><span></span><span></span></div>';msgs.appendChild(tm);
+  msgs.scrollTop=msgs.scrollHeight;
+  hist.push({role:'user',content:q});if(hist.length>20)hist=hist.slice(-20);
+  try{
+    let aiText;
+    if(apiKey&&apiKey.startsWith('gsk_')){
+      const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${apiKey}`},body:JSON.stringify({model:'llama-3.3-70b-versatile',messages:[{role:'system',content:SYS},...hist],max_tokens:1200,temperature:0.7})});
+      const d=await r.json();aiText=d.choices?.[0]?.message?.content||'Erreur.';
+    }else{
+      const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1200,system:SYS,messages:hist})});
+      const d=await r.json();aiText=d.content?.[0]?.text||'Erreur.';
+    }
+    hist.push({role:'assistant',content:aiText});DB.set('hist',hist);
+    tm.innerHTML=`<div class="msg-ah"><div class="msg-dot"></div>ENERGYOS IA</div>${fmt(aiText)}`;
+  }catch(e){tm.innerHTML=`<div class="msg-ah"><div class="msg-dot"></div>ENERGYOS IA</div><span style="color:var(--danger)">⚠ Connexion IA impossible.</span> <small style="color:var(--muted)">Ajoutez une clé Groq dans le champ ci-dessus ou utilisez en mode démo.</small>`}
+  msgs.scrollTop=msgs.scrollHeight;loading=false;if(btn)btn.disabled=false;
+}
+
+function fmt(t){return t.replace(/\*\*(.*?)\*\*/g,'<strong style="color:var(--text)">$1</strong>').replace(/\*(.*?)\*/g,'<em>$1</em>').replace(/^### (.*$)/gm,'<div style="font-weight:700;color:var(--accent);margin:10px 0 5px;font-size:0.82rem">$1</div>').replace(/^## (.*$)/gm,'<div style="font-weight:700;color:var(--text);margin:12px 0 6px">$1</div>').replace(/^- (.*$)/gm,'<div style="padding-left:10px;margin:2px 0">· $1</div>').replace(/\n\n/g,'<br><br>').replace(/\n/g,'<br>')}
+function chatKey(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMsg()}}
+function autoH(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,100)+'px'}
+
+// Restore chat history
+const h0=DB.get('hist');
+if(h0&&h0.length>0){const msgs=document.getElementById('chatMsgs');h0.slice(-6).forEach(m=>{const d=document.createElement('div');d.className=m.role==='user'?'msg msg-u':'msg msg-a';if(m.role==='assistant')d.innerHTML=`<div class="msg-ah"><div class="msg-dot"></div>ENERGYOS IA</div>${fmt(m.content)}`;else d.textContent=m.content;msgs.appendChild(d)});msgs.scrollTop=msgs.scrollHeight}
+</script>
+</body>
+</html>
